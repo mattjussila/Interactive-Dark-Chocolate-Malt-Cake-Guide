@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Baking Guide</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- Babel (Compiles JSX in the browser) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* Custom scrollbar for the timer dock */
+    .custom-scrollbar::-webkit-scrollbar { height: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #44403c; border-radius: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #78716c; }
+  </style>
+</head>
+<body class="bg-stone-950">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useReducer, useCallback, memo } = React;
+
+    // --- ICON SYSTEM ---
+    const Icon = ({ paths, size = 24, className = "", ...props }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props} dangerouslySetInnerHTML={{ __html: paths }} />
+    );
+
+    const Check = (p) => <Icon paths='<polyline points="20 6 9 17 4 12"/>' {...p} />;
+    const Clock = (p) => <Icon paths='<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>' {...p} />;
+    const Play = (p) => <Icon paths='<polygon points="5 3 19 12 5 21 5 3"/>' {...p} />;
+    const Pause = (p) => <Icon paths='<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>' {...p} />;
+    const Beaker = (p) => <Icon paths='<path d="M4.5 3h15"/><path d="M6 3v16a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3"/><path d="M6 14h12"/>' {...p} />;
+    const Trash2 = (p) => <Icon paths='<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>' {...p} />;
+    const Volume2 = (p) => <Icon paths='<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>' {...p} />;
+    const VolumeX = (p) => <Icon paths='<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>' {...p} />;
+    const AlertCircle = (p) => <Icon paths='<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>' {...p} />;
+    const ArrowRight = (p) => <Icon paths='<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>' {...p} />;
+    const XCircle = (p) => <Icon paths='<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>' {...p} />;
+    const Eye = (p) => <Icon paths='<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>' {...p} />;
+    const Monitor = (p) => <Icon paths='<rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>' {...p} />;
+    const MonitorOff = (p) => <Icon paths='<path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.5 1-2 2-2"/><path d="M22 15V5a2 2 0 0 0-2-2H9"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m2 2 20 20"/>' {...p} />;
+    const AlertTriangle = (p) => <Icon paths='<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>' {...p} />;
+
+    // --- DATA SCHEMA ---
+    const RECIPE_DATA = {
+      title: "Dark Chocolate Malt Snack Cake",
+      prepTime: "1 hr",
+      bakeTime: "40 mins",
+      yield: "16 servings (9x9 pan)",
+      ingredients: {
+        cake: [
+          { id: 'c1', g: '210g', vol: '1 ½ cups', compositeVol: '2 cups', name: 'Malted milk powder' },
+          { id: 'c2', g: '240g', vol: '2 cups', name: 'All-purpose flour' },
+          { id: 'c3', g: '187g', vol: '¾ cup + 3 tbsp', name: 'Granulated sugar' },
+          { id: 'c4', g: '31g', vol: '¼ cup + 2 tbsp', name: 'Dutch process cocoa powder' },
+          { id: 'c5', g: '31g', vol: '¼ cup + 2 tbsp', name: 'Black cocoa powder' },
+          { id: 'c6', g: '7g', vol: '1 ½ tsp', name: 'Baking powder', standardVol: true },
+          { id: 'c7', g: '4.5g', vol: '¾ tsp', name: 'Kosher salt', standardVol: true },
+          { id: 'c8', g: '227g', vol: '1 cup', name: 'Whole milk (room temp)', standardVol: true },
+          { id: 'c9', g: '150g', vol: '¾ cup', name: 'Light tasting olive oil', standardVol: true },
+          { id: 'c10', g: '150g', vol: '3', name: 'Large eggs (room temp)', standardVol: true },
+          { id: 'c11', g: '8g', vol: '2 tsp', name: 'Vanilla extract', standardVol: true },
+          { id: 'c12', g: '113g', vol: '½ cup', name: 'Hot Coffee', standardVol: true },
+        ],
+        frosting: [
+          { id: 'f1', g: '113g', vol: '8 tbsp', name: 'Unsalted butter (room temp)' },
+          { id: 'f2', g: '21g', vol: '¼ cup', name: 'Dutch process cocoa powder' },
+          { id: 'f3', g: '21g', vol: '¼ cup', name: 'Black cocoa powder' },
+          { id: 'f4', g: '70g', vol: '½ cup', compositeVol: '2 cups', name: 'Malted milk powder' },
+          { id: 'f5', g: '3g', vol: '½ tsp', name: 'Kosher salt', standardVol: true },
+          { id: 'f6', g: '113g', vol: '1 cup', name: 'Powdered sugar (sifted)' },
+          { id: 'f7', g: '6g', vol: '1 ½ tsp', name: 'Vanilla extract', standardVol: true },
+          { id: 'f8', g: '113g', vol: '4 oz', name: 'Bittersweet chocolate (melted & cooled)' },
+          { id: 'f9', g: '113g', vol: '½ cup', name: 'Heavy cream (cold)', standardVol: true },
+        ]
+      },
+      instructions: [
+        {
+          sectionName: "Preparation & Toasting",
+          steps: [
+            { id: 's1_1', text: "Preheat the oven to 200°F (90°C) and line a baking sheet with parchment paper.", timers: [], req: [] },
+            { id: 's1_2', text: "Measure out the malted milk powder and spread it in an even layer on the baking sheet.", timers: [], req: ['c1', 'f4'] },
+            { id: 's1_3', text: "Bake for 30-40 minutes, stirring every 10 minutes, until evenly golden. Toasting at this low temperature amplifies the malt flavor.", timers: [
+              { label: "Toast Malt (Check at 30m)", seconds: 1800, subInterval: 600 }
+            ], req: [] },
+            { id: 's1_4', text: "Once toasted, remove the pan from the oven and increase the temperature to 350°F (180°C).", timers: [], req: [] },
+            { id: 's1_5', text: "Line a 9-inch square pan with parchment paper and soak your cake strips in ice water to ensure flat, even baking.", timers: [], req: [] }
+          ]
+        },
+        {
+          sectionName: "Mixing the Cake Batter",
+          steps: [
+            { id: 's2_1', text: "Brew the hot coffee and set it aside. A ½ cup will be needed later. It needs to be freshly brewed and hot when added to the batter to properly bloom the cocoa powders.", timers: [], req: [] },
+            { id: 's2_2', text: "Sift the toasted malted milk powder through a fine-mesh sieve. It tends to clump in the oven, and sifting restores the fine powder needed for a uniform crumb.", timers: [], req: [] },
+            { id: 's2_3', text: "In a medium bowl, combine the sifted toasted malt, flour, sugar, both cocoa powders, baking powder, and salt. Whisk to disperse.", timers: [], req: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'] },
+            { id: 's2_4', text: "In a separate large bowl, whisk the milk, olive oil, eggs, and vanilla extract until completely smooth and combined.", timers: [], req: ['c8', 'c9', 'c10', 'c11'] },
+            { id: 's2_5', text: "Add the dry ingredients to the wet ingredients, whisking strictly until just combined. Overmixing will develop the gluten and result in a dense cake.", timers: [], req: [] },
+            { id: 's2_6', text: "Stream in the hot coffee while whisking to bloom the cocoa powders and finish the batter.", timers: [], req: ['c12'] }
+          ]
+        },
+        {
+          sectionName: "Baking & Cooling",
+          steps: [
+            { id: 's3_1', text: "Pour the batter into the prepared pan. Wrap the soaked cake strips securely around the exterior.", timers: [], req: [] },
+            { id: 's3_2', text: "Bake until a toothpick inserted into the center comes out clean. Setting an initial timer for 35 minutes allows you to check for doneness before risking a dry crumb.", timers: [
+              { label: "Check Cake", seconds: 2100 }
+            ], req: [] },
+            { id: 's3_3', text: "Allow the cake to cool completely in the pan.", timers: [
+              { label: "Cool Cake", seconds: 3600 }
+            ], req: [] }
+          ]
+        },
+        {
+          sectionName: "Making the Frosting",
+          steps: [
+            { id: 's4_1', text: "In a large bowl, cream together the softened butter, dutch cocoa, black cocoa, toasted malted milk powder, and salt with an electric mixer until smooth.", timers: [], req: ['f1', 'f2', 'f3', 'f4', 'f5'] },
+            { id: 's4_2', text: "Mix in half of the sifted powdered sugar. Once mostly combined, add the remaining powdered sugar and vanilla extract. Do not panic if the frosting resembles thick cookie dough at this point.", timers: [], req: ['f6', 'f7'] },
+            { id: 's4_3', text: "Pour in the cooled, melted bittersweet chocolate and beat until fully incorporated.", timers: [], req: ['f8'] },
+            { id: 's4_4', text: "In a separate glass measuring cup or bowl, beat the cold heavy cream until soft peaks form.", timers: [], req: ['f9'] },
+            { id: 's4_5', text: "Use a rubber spatula to gently fold the whipped cream into the thick chocolate base until fully combined into a luscious, spreadable frosting.", timers: [], req: [] },
+            { id: 's4_6', text: "Frost the cooled cake as desired. Cut into a 4x4 grid, yielding 16 squares.", timers: [], req: [] }
+          ]
+        }
+      ]
+    };
+
+    const FALLBACK_BEEP = "data:audio/mp3;base64,//tQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq";
+
+    const getIngredientDetails = (id) => {
+      const compositeInventory = [...RECIPE_DATA.ingredients.cake, ...RECIPE_DATA.ingredients.frosting];
+      return compositeInventory.find(item => item.id === id);
+    };
+
+    const formatTime = (seconds) => {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = seconds % 60;
+      
+      if (h > 0) {
+        return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+      }
+      return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    };
+
+    const highlightText = (text, isCompleted) => {
+      const regex = /((?:\d+(?:-\d+)?(?:\.\d+)?|\d*\s*[½¼¾])\s*(?:°F|°C|minutes|mins|hours|hr|g|cups|cup|tbsp|tsp|oz))/gi;
+      const parts = text.split(regex);
+      return parts.map((part, i) => {
+        if (part.match(/^(?:\d+(?:-\d+)?(?:\.\d+)?|\d*\s*[½¼¾])\s*(?:°F|°C|minutes|mins|hours|hr|g|cups|cup|tbsp|tsp|oz)$/i)) {
+          return (
+            <span key={i} className={`font-medium ${isCompleted ? '' : 'text-stone-100'}`}>
+              {part}
+            </span>
+          );
+        }
+        return part;
+      });
+    };
+
+    const aggregateIngredients = (reqIds) => {
+      const map = new Map();
+      reqIds.forEach(id => {
+        const item = getIngredientDetails(id);
+        if (!item) return;
+        if (!map.has(item.name)) {
+          map.set(item.name, { 
+            baseIds: [id], 
+            name: item.name, 
+            gTotal: parseFloat(item.g), 
+            vols: [item.vol], 
+            standardVol: item.standardVol,
+            compositeVol: item.compositeVol
+          });
+        } else {
+          const existing = map.get(item.name);
+          existing.baseIds.push(id);
+          existing.gTotal += parseFloat(item.g);
+          existing.vols.push(item.vol);
+          if (item.compositeVol) existing.compositeVol = item.compositeVol;
+        }
+      });
+      
+      return Array.from(map.values()).map(group => {
+        let combinedVol = group.compositeVol || group.vols.join(' + ');
+        return {
+          id: group.baseIds.join(','),
+          baseIds: group.baseIds,
+          name: group.name,
+          displayG: `${group.gTotal}g`,
+          displayVol: combinedVol,
+          standardVol: group.standardVol
+        };
+      });
+    };
+
+    const initialState = {
+      unitMode: 'hybrid', 
+      audioEnabled: true,
+      gatheredIngredients: [], 
+      stepIngredientsChecked: [],     
+      completedSteps: [],
+      activeStep: 0,
+      timers: []
+    };
+
+    function recipeReducer(state, action) {
+      switch (action.type) {
+        case 'HYDRATE':
+          const hydratedMode = action.payload.unitMode || (action.payload.useGrams ? 'grams' : 'volumetric');
+          return { ...state, ...action.payload, unitMode: hydratedMode };
+        case 'SET_UNIT_MODE': 
+          return { ...state, unitMode: action.payload };
+        case 'TOGGLE_AUDIO':
+          return { ...state, audioEnabled: !state.audioEnabled };
+        case 'TOGGLE_GATHERED_INGREDIENT': {
+          const next = new Set(state.gatheredIngredients);
+          next.has(action.payload) ? next.delete(action.payload) : next.add(action.payload);
+          return { ...state, gatheredIngredients: Array.from(next) };
+        }
+        case 'TOGGLE_STEP_INGREDIENT': {
+          const next = new Set(state.stepIngredientsChecked);
+          next.has(action.payload) ? next.delete(action.payload) : next.add(action.payload);
+          return { ...state, stepIngredientsChecked: Array.from(next) };
+        }
+        case 'TOGGLE_ACTION': {
+          const next = new Set(state.completedSteps);
+          next.has(action.payload) ? next.delete(action.payload) : next.add(action.payload);
+          return { ...state, completedSteps: Array.from(next) };
+        }
+        case 'SET_ACTIVE_STEP':
+          return { ...state, activeStep: action.payload };
+        case 'ADD_TIMER':
+          return { ...state, timers: [...state.timers, action.payload] };
+        case 'ADD_TIME': {
+          return {
+            ...state,
+            timers: state.timers.map(t => {
+              if (t.id !== action.payload.id) return t;
+              const addedSeconds = action.payload.seconds;
+              const newTotal = t.total + addedSeconds;
+              
+              if (t.completed) {
+                 return {
+                    ...t,
+                    total: newTotal,
+                    remaining: addedSeconds,
+                    isRunning: true,
+                    completed: false,
+                    acknowledged: false,
+                    endTime: Date.now() + (addedSeconds * 1000)
+                 };
+              } else {
+                 return {
+                    ...t,
+                    total: newTotal,
+                    remaining: t.remaining + addedSeconds,
+                    endTime: t.isRunning ? t.endTime + (addedSeconds * 1000) : t.endTime
+                 };
+              }
+            })
+          };
+        }
+        case 'REMOVE_TIMER':
+          return { ...state, timers: state.timers.filter(t => t.id !== action.payload) };
+        case 'ACKNOWLEDGE_TIMER':
+          return {
+            ...state,
+            timers: state.timers.map(t => 
+              t.id === action.payload ? { ...t, acknowledged: true } : t
+            )
+          };
+        case 'TOGGLE_TIMER_STATE':
+          return {
+            ...state,
+            timers: state.timers.map(t => {
+              if (t.id !== action.payload.id) return t;
+              if (t.isRunning) {
+                const remaining = Math.max(0, Math.ceil((t.endTime - action.payload.now) / 1000));
+                return { ...t, isRunning: false, remaining };
+              } else {
+                return { ...t, isRunning: true, endTime: action.payload.now + t.remaining * 1000 };
+              }
+            })
+          };
+        case 'COMPLETE_TIMER':
+          return {
+            ...state,
+            timers: state.timers.map(t => 
+              t.id === action.payload ? { ...t, remaining: 0, isRunning: false, completed: true } : t
+            )
+          };
+        case 'UPDATE_TIMER_SUBINTERVAL':
+          return {
+            ...state,
+            timers: state.timers.map(t =>
+              t.id === action.payload.id ? { ...t, subIntervalsTriggered: action.payload.subIntervalsTriggered } : t
+            )
+          };
+        case 'PURGE_STATE':
+          return { ...initialState, unitMode: state.unitMode, audioEnabled: state.audioEnabled };
+        default:
+          return state;
+      }
+    }
+
+    const TimerBlock = memo(({ timer, dispatch, setA11yAnnouncement }) => {
+      const [displayRemaining, setDisplayRemaining] = useState(timer.remaining);
+
+      useEffect(() => {
+        if (!timer.isRunning || timer.completed) {
+          setDisplayRemaining(timer.remaining);
+          return;
+        }
+
+        let animationFrameId;
+        const tick = () => {
+          const now = Date.now();
+          const remaining = Math.max(0, Math.ceil((timer.endTime - now) / 1000));
+          setDisplayRemaining(remaining);
+          animationFrameId = requestAnimationFrame(tick);
+        };
+
+        animationFrameId = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(animationFrameId);
+      }, [timer.isRunning, timer.completed, timer.endTime, timer.remaining]);
+
+      useEffect(() => {
+        if (timer.completed && timer.acknowledged) {
+          const timeout = setTimeout(() => {
+            dispatch({ type: 'REMOVE_TIMER', payload: timer.id });
+          }, 3000);
+          return () => clearTimeout(timeout);
+        }
+      }, [timer.completed, timer.acknowledged, timer.id, dispatch]);
+
+      return (
+        <div className={`rounded-lg border ${timer.completed && timer.acknowledged ? 'bg-emerald-950/20 border-emerald-900/30 opacity-70' : 'bg-stone-900 border-stone-800'} relative overflow-hidden p-4 flex-none w-[320px] shrink-0 transition-colors duration-500`} style={{ scrollSnapAlign: 'start' }}>
+          {!timer.completed && (
+            <div 
+              className="absolute bottom-0 left-0 h-1 bg-amber-600 transition-all duration-300 ease-linear"
+              style={{ width: `${((timer.total - displayRemaining) / timer.total) * 100}%` }}
+            />
+          )}
+          
+          <div className="flex justify-between items-start mb-2 relative z-10">
+            <span className="font-bold text-[10px] uppercase tracking-widest text-stone-400 truncate pr-2">{timer.label}</span>
+            <button 
+              onClick={() => {
+                dispatch({ type: 'REMOVE_TIMER', payload: timer.id });
+                setA11yAnnouncement(`Timer dismissed: ${timer.label}`);
+              }} 
+              className="text-stone-500 hover:text-red-400 transition-colors flex-shrink-0"
+              aria-label={`Dismiss timer ${timer.label}`}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+          
+          <div className="flex items-end justify-between relative z-10 mt-3">
+            <div className={`text-3xl font-mono tracking-wider ${timer.completed && !timer.acknowledged ? 'text-emerald-400 animate-pulse' : timer.completed ? 'text-emerald-600' : 'text-amber-500'}`}>
+              {formatTime(displayRemaining)}
+            </div>
+            
+            <div className="flex items-center gap-2">
+              <button 
+                onClick={() => dispatch({ type: 'ADD_TIME', payload: { id: timer.id, seconds: 60 } })} 
+                className="px-2 py-1 bg-stone-800/80 text-stone-400 text-xs font-bold rounded hover:text-white hover:bg-stone-700 transition-colors shadow-sm"
+              >
+                +1m
+              </button>
+              <button 
+                onClick={() => dispatch({ type: 'ADD_TIME', payload: { id: timer.id, seconds: 180 } })} 
+                className="px-2 py-1 bg-stone-800/80 text-stone-400 text-xs font-bold rounded hover:text-white hover:bg-stone-700 transition-colors shadow-sm mr-1"
+              >
+                +3m
+              </button>
+              
+              {!timer.completed && (
+                <button 
+                  onClick={() => {
+                    dispatch({ type: 'TOGGLE_TIMER_STATE', payload: { id: timer.id, now: Date.now() } });
+                    setA11yAnnouncement(timer.isRunning ? `Timer paused: ${timer.label}` : `Timer resumed: ${timer.label}`);
+                  }}
+                  aria-label={timer.isRunning ? 'Pause chronometer' : 'Resume chronometer'}
+                  className={`p-2 rounded-full ${timer.isRunning ? 'bg-stone-800 text-amber-500 hover:bg-stone-700' : 'bg-amber-600 text-stone-950 hover:bg-amber-500'} transition-colors`}
+                >
+                  {timer.isRunning ? <Pause size={16} aria-hidden="true" /> : <Play size={16} className="ml-0.5" aria-hidden="true" />}
+                </button>
+              )}
+
+              {timer.completed && !timer.acknowledged && (
+                <button 
+                  onClick={() => {
+                    dispatch({ type: 'ACKNOWLEDGE_TIMER', payload: timer.id });
+                    setA11yAnnouncement(`Timer acknowledged: ${timer.label}`);
+                  }}
+                  aria-label={`Acknowledge timer ${timer.label}`}
+                  className="p-2 rounded-full bg-emerald-600 text-stone-950 hover:bg-emerald-500 transition-colors shadow-lg shadow-emerald-900/50"
+                >
+                  <Check size={16} strokeWidth={3} />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    });
+
+    function App() {
+      const [state, dispatch] = useReducer(recipeReducer, initialState);
+      const [isMounted, setIsMounted] = useState(false);
+      const [routingAlert, setRoutingAlert] = useState(null);
+      const [subIntervalAlert, setSubIntervalAlert] = useState(null);
+      const [resetModalOpen, setResetModalOpen] = useState(false);
+      const [a11yAnnouncement, setA11yAnnouncement] = useState("");
+      
+      const [screenLockActive, setScreenLockActive] = useState(false);
+      const [wakeLockRestricted, setWakeLockRestricted] = useState(false);
+      const [dockHeight, setDockHeight] = useState(0);
+
+      const audioRef = useRef(null);
+      const workerRef = useRef(null);
+      const wakeLockRef = useRef(null);
+      const stepNodesRef = useRef([]);
+      const dockRef = useRef(null);
+      const userInitiatedScrollRef = useRef(false);
+      const hasUnlockedAudio = useRef(false);
+      
+      const audioEnabledRef = useRef(state.audioEnabled);
+      useEffect(() => {
+        audioEnabledRef.current = state.audioEnabled;
+      }, [state.audioEnabled]);
+
+      useEffect(() => {
+        const stored = window.localStorage.getItem('bg_enterprise_standalone_v1');
+        if (stored) {
+          try {
+            dispatch({ type: 'HYDRATE', payload: JSON.parse(stored) });
+          } catch (err) {
+            console.error("Hydration parsing failure:", err);
+          }
+        }
+        setIsMounted(true);
+      }, []);
+
+      useEffect(() => {
+        if (isMounted) {
+          window.localStorage.setItem('bg_enterprise_standalone_v1', JSON.stringify(state));
+        }
+      }, [state, isMounted]);
+
+      useEffect(() => {
+        let animationFrameId;
+        const updateTitle = () => {
+          const activeTimers = state.timers.filter(t => t.isRunning && !t.completed);
+          if (activeTimers.length > 0) {
+            const now = Date.now();
+            const minRemaining = Math.min(...activeTimers.map(t => Math.max(0, Math.ceil((t.endTime - now) / 1000))));
+            document.title = `(${formatTime(minRemaining)}) Baking Guide`;
+          } else {
+            document.title = RECIPE_DATA.title;
+          }
+          animationFrameId = requestAnimationFrame(updateTitle);
+        };
+        
+        if (isMounted) {
+          animationFrameId = requestAnimationFrame(updateTitle);
+        }
+        
+        return () => {
+          cancelAnimationFrame(animationFrameId);
+          document.title = RECIPE_DATA.title;
+        };
+      }, [state.timers, isMounted]);
+
+      useEffect(() => {
+        if (!dockRef.current) {
+          setDockHeight(0);
+          return;
+        }
+        const observer = new ResizeObserver((entries) => {
+          for (let entry of entries) {
+            setDockHeight(entry.contentRect.height);
+          }
+        });
+        observer.observe(dockRef.current);
+        return () => observer.disconnect();
+      }, [state.timers.length]);
+
+      const handleManualPhaseTransition = (targetIndex) => {
+        userInitiatedScrollRef.current = true;
+        dispatch({ type: 'SET_ACTIVE_STEP', payload: targetIndex });
+      };
+
+      useEffect(() => {
+        if (!userInitiatedScrollRef.current || !stepNodesRef.current[state.activeStep]) return;
+        
+        requestAnimationFrame(() => {
+          stepNodesRef.current[state.activeStep].scrollIntoView({ behavior: 'smooth', block: 'start' });
+          userInitiatedScrollRef.current = false;
+        });
+      }, [state.activeStep]);
+
+      useEffect(() => {
+        if (!isMounted) return;
+        const hasActiveTimers = state.timers.some(t => t.isRunning);
+        let isCancelled = false;
+        
+        const manageWakeLock = async () => {
+          if (hasActiveTimers && !wakeLockRef.current && 'wakeLock' in navigator) {
+            if (document.visibilityState !== 'visible') return; 
+            try {
+              const lock = await navigator.wakeLock.request('screen');
+              if (!isCancelled) {
+                wakeLockRef.current = lock;
+                setScreenLockActive(true);
+                setWakeLockRestricted(false);
+              } else {
+                lock.release();
+              }
+            } catch (err) {
+              if (!isCancelled) {
+                console.warn("Wake Lock restricted by system.");
+                setScreenLockActive(false);
+                setWakeLockRestricted(true);
+              }
+            }
+          } else if (!hasActiveTimers && wakeLockRef.current) {
+            wakeLockRef.current.release();
+            wakeLockRef.current = null;
+            setScreenLockActive(false);
+          }
+        };
+
+        manageWakeLock();
+        
+        const handleVisibility = () => {
+          if (document.visibilityState === 'visible' && hasActiveTimers && !wakeLockRef.current) {
+            manageWakeLock();
+          }
+        };
+        
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => {
+          isCancelled = true;
+          document.removeEventListener('visibilitychange', handleVisibility);
+          if (wakeLockRef.current) {
+            wakeLockRef.current.release();
+            wakeLockRef.current = null;
+            setScreenLockActive(false);
+          }
+        };
+      }, [state.timers, isMounted]);
+
+      const triggerSystemAlert = useCallback((label, isSubInterval = false) => {
+        if (audioEnabledRef.current && audioRef.current) {
+          audioRef.current.currentTime = 0;
+          audioRef.current.play().catch(e => console.warn("Audio playback blocked:", e));
+        }
+        
+        const message = isSubInterval ? `Interval Reminder: ${label}` : `Chronometer Concluded: ${label}`;
+        setA11yAnnouncement(message);
+
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(isSubInterval ? "Stir Requirement" : "Execution Required", { body: message });
+        }
+      }, []); 
+
+      const stateTimersRef = useRef(state.timers);
+      useEffect(() => {
+        stateTimersRef.current = state.timers;
+        if (workerRef.current) {
+          workerRef.current.postMessage({ type: 'SYNC', payload: state.timers });
+        }
+      }, [state.timers]);
+
+      useEffect(() => {
+        if (!isMounted) return;
+
+        const workerScript = `
+          let timers = [];
+          let clock = null;
+          
+          self.onmessage = function(e) {
+            if (e.data.type === 'SYNC') {
+              timers = e.data.payload;
+              const hasRunning = timers.some(t => t.isRunning);
+              
+              if (hasRunning && !clock) {
+                clock = setInterval(tick, 250);
+              } else if (!hasRunning && clock) {
+                clearInterval(clock);
+                clock = null;
+              }
+            }
+          };
+
+          function tick() {
+            const now = Date.now();
+            timers.forEach(timer => {
+              if (!timer.isRunning || timer.completed) return;
+              const remaining = Math.max(0, Math.ceil((timer.endTime - now) / 1000));
+              
+              if (remaining === 0) {
+                self.postMessage({ type: 'TIMER_COMPLETED', payload: timer.id });
+                timer.completed = true; 
+              } else if (timer.subInterval) {
+                const elapsed = timer.total - remaining;
+                const completedSubIntervals = Math.floor(elapsed / timer.subInterval);
+                if (completedSubIntervals > timer.subIntervalsTriggered) {
+                  self.postMessage({ type: 'SUB_INTERVAL', payload: { id: timer.id, subIntervalsTriggered: completedSubIntervals } });
+                  timer.subIntervalsTriggered = completedSubIntervals;
+                }
+              }
+            });
+          }
+        `;
+        const blob = new Blob([workerScript], { type: 'application/javascript' });
+        const workerUrl = URL.createObjectURL(blob);
+        workerRef.current = new Worker(workerUrl);
+
+        workerRef.current.onmessage = (e) => {
+          const { type, payload } = e.data;
+          if (type === 'TIMER_COMPLETED') {
+            const timer = stateTimersRef.current.find(t => t.id === payload);
+            if (timer) {
+              triggerSystemAlert(timer.label, false);
+              setRoutingAlert({
+                label: timer.label,
+                stepIndex: timer.stepIndex,
+                stepName: RECIPE_DATA.instructions[timer.stepIndex].sectionName
+              });
+              dispatch({ type: 'COMPLETE_TIMER', payload });
+            }
+          } else if (type === 'SUB_INTERVAL') {
+            const timer = stateTimersRef.current.find(t => t.id === payload.id);
+            if (timer) {
+              triggerSystemAlert(timer.label, true);
+              setSubIntervalAlert({
+                label: timer.label,
+                stepIndex: timer.stepIndex,
+                stepName: RECIPE_DATA.instructions[timer.stepIndex].sectionName
+              });
+              dispatch({ type: 'UPDATE_TIMER_SUBINTERVAL', payload });
+            }
+          }
+        };
+
+        workerRef.current.postMessage({ type: 'SYNC', payload: state.timers });
+
+        return () => {
+          workerRef.current.terminate();
+          URL.revokeObjectURL(workerUrl);
+        };
+      }, [isMounted, triggerSystemAlert]);
+
+      const unlockAudioContext = () => {
+        if (hasUnlockedAudio.current) return;
+        hasUnlockedAudio.current = true;
+        
+        if (audioRef.current && audioRef.current.paused) {
+          audioRef.current.play().then(() => {
+            audioRef.current.pause();
+            audioRef.current.currentTime = 0;
+          }).catch(e => console.warn("Audio unlock suppressed by platform:", e));
+        }
+      };
+
+      const requestNotificationPermission = () => {
+        if ('Notification' in window && Notification.permission !== 'granted' && Notification.permission !== 'denied') {
+          Notification.requestPermission();
+        }
+      };
+
+      if (!isMounted) {
+        return <div className="min-h-screen bg-stone-950 flex items-center justify-center text-stone-500 font-mono text-sm">Initializing execution environment...</div>;
+      }
+
+      const totalActionsCount = RECIPE_DATA.instructions.reduce((acc, section) => acc + section.steps.length, 0);
+      const completionPercentage = totalActionsCount === 0 ? 0 : Math.round((state.completedSteps.length / totalActionsCount) * 100);
+
+      const modeLabels = {
+        'hybrid': 'Hybrid (Weight/Vol)',
+        'grams': 'Strict Mass',
+        'volumetric': 'Strict Volumetric'
+      };
+
+      const IngredientList = ({ items, title }) => (
+        <div className="flex-1 min-w-[280px]">
+          <h3 className="text-sm font-bold text-stone-400 uppercase tracking-wider mb-3 border-b border-stone-800 pb-2">{title}</h3>
+          <ul className="flex flex-col">
+            {items.map(item => {
+              const isChecked = state.gatheredIngredients.includes(item.id);
+              
+              let displayMeasurement = item.vol;
+              if (state.unitMode === 'grams') displayMeasurement = item.g;
+              if (state.unitMode === 'hybrid') displayMeasurement = item.standardVol ? item.vol : item.g;
+
+              return (
+                <li key={item.id} className="block border-b border-stone-800/40 last:border-transparent py-0.5">
+                  <button 
+                    onClick={() => {
+                      dispatch({ type: 'TOGGLE_GATHERED_INGREDIENT', payload: item.id });
+                      setA11yAnnouncement(isChecked ? `${item.name} removed from gathered inventory` : `${item.name} marked as gathered`);
+                    }}
+                    aria-pressed={isChecked}
+                    className={`w-full flex items-start gap-3 p-2 -mx-2 rounded cursor-pointer transition-colors text-left ${isChecked ? 'bg-stone-900/30 opacity-40' : 'hover:bg-stone-800'}`}
+                  >
+                    <div className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 transition-colors ${isChecked ? 'bg-amber-600 border-amber-600' : 'border-stone-600'}`}>
+                      {isChecked && <Check size={12} className="text-white" aria-hidden="true" />}
+                    </div>
+                    <span className={`text-sm text-stone-300 flex-1 pr-4 ${isChecked ? 'line-through' : ''}`}>
+                      {item.name}
+                    </span>
+                    <span className="font-mono text-xs w-28 text-right text-amber-500 flex-shrink-0 mt-0.5">
+                      {displayMeasurement}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      );
+
+      return (
+        <div 
+          className="min-h-screen bg-stone-950 text-stone-200 font-sans transition-[padding] duration-300"
+          style={{ paddingBottom: `${dockHeight > 0 ? dockHeight + 40 : 40}px` }}
+          onPointerDownCapture={unlockAudioContext} 
+        >
+          <div aria-live="assertive" className="sr-only">{a11yAnnouncement}</div>
+          <audio ref={audioRef} src={FALLBACK_BEEP} preload="auto" className="hidden" />
+
+          {routingAlert && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-950/80 backdrop-blur-sm" role="dialog" aria-modal="true">
+              <div className="bg-stone-900 border border-stone-700 rounded-xl max-w-md w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                <div className="flex items-center gap-3 text-amber-500 mb-4">
+                  <Clock size={24} aria-hidden="true" />
+                  <h2 className="text-xl font-bold text-white">Execution Required</h2>
+                </div>
+                <p className="text-stone-300 mb-6">
+                  The chronometer <strong className="text-white">"{routingAlert.label}"</strong> has concluded.
+                </p>
+                <div className="flex flex-col gap-3">
+                  {state.activeStep !== routingAlert.stepIndex && (
+                    <button 
+                      onClick={() => { handleManualPhaseTransition(routingAlert.stepIndex); setRoutingAlert(null); }}
+                      className="w-full py-3 bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      Route to Target Phase <ArrowRight size={18} />
+                    </button>
+                  )}
+                  <button 
+                    onClick={() => setRoutingAlert(null)}
+                    className="w-full py-3 bg-stone-800 hover:bg-stone-700 text-white font-semibold rounded-lg transition-colors"
+                  >
+                    Acknowledge & Dismiss
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {subIntervalAlert && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-950/80 backdrop-blur-sm" role="dialog" aria-modal="true">
+              <div className="bg-stone-900 border border-stone-700 rounded-xl max-w-md w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                <div className="flex items-center gap-3 text-indigo-400 mb-4">
+                  <AlertCircle size={24} aria-hidden="true" />
+                  <h2 className="text-xl font-bold text-white">Action Recommended</h2>
+                </div>
+                <p className="text-stone-300 mb-6">
+                  The interval for <strong className="text-white">"{subIntervalAlert.label}"</strong> requires attention.
+                </p>
+                <div className="flex flex-col gap-3">
+                  {state.activeStep !== subIntervalAlert.stepIndex && (
+                    <button 
+                      onClick={() => { handleManualPhaseTransition(subIntervalAlert.stepIndex); setSubIntervalAlert(null); }}
+                      className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      Route to Target Phase <ArrowRight size={18} />
+                    </button>
+                  )}
+                  <button 
+                    onClick={() => setSubIntervalAlert(null)}
+                    className="w-full py-3 bg-stone-800 hover:bg-stone-700 text-white font-semibold rounded-lg transition-colors"
+                  >
+                    Acknowledge & Dismiss
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {resetModalOpen && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-950/80 backdrop-blur-sm" role="dialog" aria-modal="true">
+              <div className="bg-stone-900 border border-stone-700 rounded-xl max-w-md w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                <div className="flex items-center gap-3 text-red-500 mb-4">
+                  <AlertCircle size={24} />
+                  <h2 className="text-xl font-bold text-white">Purge Execution State</h2>
+                </div>
+                <p className="text-stone-300 mb-6">
+                  This action permanently erases all active chronometers, clears the ingredient checklist, and resets sequence logic. Proceed?
+                </p>
+                <div className="flex flex-col gap-3">
+                  <button 
+                    onClick={() => { dispatch({ type: 'PURGE_STATE' }); setResetModalOpen(false); }}
+                    className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg transition-colors"
+                  >
+                    Confirm Destructive Purge
+                  </button>
+                  <button 
+                    onClick={() => setResetModalOpen(false)}
+                    className="w-full py-3 bg-stone-800 hover:bg-stone-700 text-white font-semibold rounded-lg transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <header className="bg-stone-950 border-b border-stone-800 sticky top-0 z-40 p-4 md:px-8">
+            <div className="max-w-4xl mx-auto flex flex-wrap gap-4 justify-between items-center">
+              <div>
+                <h1 className="text-xl md:text-2xl font-black text-white">{RECIPE_DATA.title}</h1>
+                <div className="flex items-center gap-4 text-xs font-mono text-stone-400 mt-1">
+                  <span className="flex items-center gap-1.5" aria-label="Preparation and bake time"><Clock size={14}/> {RECIPE_DATA.prepTime} / {RECIPE_DATA.bakeTime}</span>
+                  <span className="flex items-center gap-1.5" aria-label="Yield"><Beaker size={14}/> {RECIPE_DATA.yield}</span>
+                </div>
+              </div>
+              
+              <div className="flex items-center gap-4">
+                <div className="hidden md:flex items-center gap-2 bg-stone-900 border border-stone-800 px-3 py-1.5 rounded-lg" aria-label={`Task progress: ${completionPercentage} percent`}>
+                  <div className="w-32 bg-stone-950 rounded-full h-2 overflow-hidden">
+                    <div className="bg-amber-600 h-full transition-all duration-500" style={{ width: `${completionPercentage}%` }} />
+                  </div>
+                  <span className="text-xs font-mono text-stone-400">{completionPercentage}% Completed</span>
+                </div>
+
+                <div className="hidden md:flex items-center" title={screenLockActive ? 'Screen Awake: Active' : wakeLockRestricted ? 'Screen Awake: System Restricted (Low Power Mode)' : 'Screen Awake: Inactive'}>
+                  {wakeLockRestricted ? <MonitorOff size={18} className="text-red-900/50" /> : <Monitor size={18} className={screenLockActive ? 'text-amber-500' : 'text-stone-700'} />}
+                </div>
+
+                <button 
+                  onClick={() => {
+                    dispatch({ type: 'TOGGLE_AUDIO' });
+                    setA11yAnnouncement(state.audioEnabled ? "Audio alerts disabled" : "Audio alerts enabled");
+                  }}
+                  aria-pressed={state.audioEnabled}
+                  className={`p-2 rounded-lg transition-colors border ${state.audioEnabled ? 'bg-stone-900 border-stone-700 text-emerald-500' : 'bg-stone-950 border-stone-800 text-stone-600'}`}
+                  title={state.audioEnabled ? 'Mute Alarms' : 'Enable Alarms'}
+                >
+                  {state.audioEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <div className="max-w-4xl mx-auto space-y-6 p-4 md:p-8">
+            
+            <div className="bg-stone-950 border border-stone-800 rounded-xl p-5 mb-8 shadow-sm">
+              <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 border-b border-stone-800 pb-4 gap-4">
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  Master Ingredient Inventory
+                </h2>
+                
+                <div className="flex bg-stone-950 border border-stone-800 rounded-lg p-1 gap-1 overflow-x-auto custom-scrollbar">
+                  {Object.entries(modeLabels).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      onClick={() => {
+                        dispatch({ type: 'SET_UNIT_MODE', payload: mode });
+                        setA11yAnnouncement(`Measurement mode set to ${label}`);
+                      }}
+                      aria-pressed={state.unitMode === mode}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors whitespace-nowrap ${
+                        state.unitMode === mode
+                          ? 'bg-amber-600 text-stone-950 shadow-sm'
+                          : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-8">
+                <IngredientList items={RECIPE_DATA.ingredients.cake} title="Cake Requirements" />
+                <IngredientList items={RECIPE_DATA.ingredients.frosting} title="Frosting Requirements" />
+              </div>
+            </div>
+
+            <div className="space-y-4" role="list">
+              {RECIPE_DATA.instructions.map((section, sIdx) => {
+                
+                if (sIdx !== state.activeStep) {
+                  const isFullyCompleted = section.steps.every(s => state.completedSteps.includes(s.id));
+                  return (
+                    <button 
+                      key={sIdx}
+                      ref={el => stepNodesRef.current[sIdx] = el}
+                      onClick={() => handleManualPhaseTransition(sIdx)}
+                      className={`w-full border transition-colors rounded-xl p-4 flex justify-between items-center text-left scroll-mt-32 ${isFullyCompleted ? 'bg-stone-900/50 border-stone-800 hover:bg-stone-900' : 'bg-stone-950 border-stone-800 hover:bg-stone-900'}`}
+                      aria-expanded="false"
+                    >
+                      <span className={`font-bold ${isFullyCompleted ? 'text-stone-400' : 'text-stone-300'}`}>
+                        Step {sIdx + 1}: {section.sectionName}
+                      </span>
+                      {isFullyCompleted ? (
+                        <span className="text-emerald-500 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+                          <Check size={14}/> Concluded
+                        </span>
+                      ) : (
+                        <span className="text-stone-500 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+                          <Eye size={14} /> Preview Phase
+                        </span>
+                      )}
+                    </button>
+                  );
+                }
+
+                const allStepsDone = section.steps.every(s => state.completedSteps.includes(s.id));
+                const sectionTimers = state.timers.filter(t => t.stepIndex === sIdx);
+                const allTimersDone = sectionTimers.length === 0 || sectionTimers.every(t => t.completed && t.acknowledged);
+                const canAdvance = allStepsDone && allTimersDone && sIdx < RECIPE_DATA.instructions.length - 1;
+
+                return (
+                  <div 
+                    key={sIdx} 
+                    ref={el => stepNodesRef.current[sIdx] = el}
+                    className="bg-stone-900 border-amber-600/40 shadow-xl rounded-xl overflow-hidden transition-all duration-500 scroll-mt-32" 
+                    role="listitem"
+                  >
+                    <div className="px-6 py-5 flex items-center justify-between bg-amber-950/10 border-b border-stone-800/50">
+                      <div className="flex items-center gap-4">
+                        <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm bg-amber-600 text-stone-950 border-amber-600">
+                          {sIdx + 1}
+                        </div>
+                        <h3 className="font-bold text-lg text-amber-500">
+                          Active: {section.sectionName}
+                        </h3>
+                      </div>
+                    </div>
+
+                    <div className="p-4 md:p-6 space-y-8 animate-in fade-in slide-in-from-top-2 duration-300">
+                      {section.steps.map((action, aIdx) => {
+                        const isCompleted = state.completedSteps.includes(action.id);
+                        return (
+                          <div 
+                            key={action.id} 
+                            className={`flex gap-4 transition-all duration-300 ${isCompleted ? 'opacity-50' : 'opacity-100'} mb-8 last:mb-0 cursor-pointer group`}
+                            onClick={() => {
+                              dispatch({ type: 'TOGGLE_ACTION', payload: action.id });
+                              setA11yAnnouncement(isCompleted ? `Step ${sIdx + 1}.${aIdx + 1} marked incomplete` : `Step ${sIdx + 1}.${aIdx + 1} marked complete`);
+                            }}
+                          >
+                            <button 
+                              aria-pressed={isCompleted}
+                              aria-label={`Mark step ${sIdx + 1}.${aIdx + 1} complete`}
+                              className={`flex-shrink-0 w-8 h-8 rounded-full mt-2.5 flex items-center justify-center font-bold text-sm border transition-colors ${isCompleted ? 'bg-amber-900/50 border-amber-800 text-amber-500' : 'bg-stone-800 text-stone-400 border-stone-600 group-hover:border-amber-500 group-hover:text-amber-400'}`}
+                            >
+                              {isCompleted ? <Check size={16} /> : `${sIdx + 1}.${aIdx + 1}`}
+                            </button>
+                            
+                            <div className="flex-1 flex flex-col gap-3">
+                              <div className={`max-w-2xl px-5 py-4 rounded-xl transition-colors duration-300 ${isCompleted ? 'bg-transparent' : 'bg-stone-900/40 border-t border-l border-stone-800/60 shadow-sm'}`}>
+                                <p className={`leading-relaxed tracking-wide ${isCompleted ? 'text-stone-500 line-through decoration-stone-700' : 'text-stone-200'}`}>
+                                  {highlightText(action.text, isCompleted)}
+                                </p>
+                              </div>
+                              
+                              {!isCompleted && action.req?.length > 0 && (
+                                <div className="bg-stone-950/80 rounded-xl p-4 inline-block w-full max-w-2xl shadow-inner ring-1 ring-inset ring-stone-900/50 ml-1">
+                                  <p className="text-[10px] font-bold text-stone-500 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                                    <Beaker size={12} /> Execution Requirements
+                                  </p>
+                                  <div className="flex flex-col gap-1.5 sm:max-w-md">
+                                    {aggregateIngredients(action.req).map(agg => {
+                                      const identifier = `${action.id}:${agg.id}`;
+                                      const isIngChecked = state.stepIngredientsChecked.includes(identifier);
+                                      
+                                      let displayMeasurement = agg.displayVol;
+                                      if (state.unitMode === 'grams') displayMeasurement = agg.displayG;
+                                      if (state.unitMode === 'hybrid') displayMeasurement = agg.standardVol ? agg.displayVol : agg.displayG;
+                                      
+                                      return (
+                                        <button 
+                                          key={identifier} 
+                                          onClick={(e) => { 
+                                            e.stopPropagation(); 
+                                            dispatch({ type: 'TOGGLE_STEP_INGREDIENT', payload: identifier }); 
+                                            setA11yAnnouncement(isIngChecked ? `${agg.name} unchecked from step` : `${agg.name} checked off step`);
+                                          }}
+                                          aria-pressed={isIngChecked}
+                                          className={`flex items-center justify-between gap-3 w-full px-3 py-2 rounded-lg transition-all cursor-pointer text-left
+                                            ${isIngChecked ? 'text-stone-600 line-through bg-transparent' : 'bg-stone-900/30 hover:bg-stone-900/80 text-stone-300'}`}
+                                        >
+                                          <span className="text-sm font-medium tracking-wide">
+                                            {agg.name}
+                                          </span>
+                                          <span className={`font-mono font-medium text-xs text-right whitespace-nowrap ${isIngChecked ? 'text-stone-700' : 'text-amber-500/90'}`}>
+                                              {displayMeasurement}
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {!isCompleted && action.timers?.length > 0 && (
+                                <div className="flex flex-wrap gap-2 mt-1 ml-1">
+                                  {action.timers.map((t, tIdx) => {
+                                    const activeTimer = state.timers.find(active => active.label === t.label && active.stepIndex === sIdx);
+                                    if (activeTimer && !activeTimer.completed) return null; 
+                                    
+                                    return (
+                                      <button
+                                        key={tIdx}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          requestNotificationPermission();
+                                          dispatch({ 
+                                            type: 'ADD_TIMER', 
+                                            payload: {
+                                              id: Date.now().toString(),
+                                              label: t.label,
+                                              stepIndex: sIdx,
+                                              total: t.seconds,
+                                              remaining: t.seconds,
+                                              endTime: Date.now() + (t.seconds * 1000),
+                                              isRunning: true,
+                                              completed: false,
+                                              acknowledged: false,
+                                              subInterval: t.subInterval,
+                                              subIntervalsTriggered: 0
+                                            } 
+                                          });
+                                          setA11yAnnouncement(`Timer initialized: ${t.label}`);
+                                        }}
+                                        className="inline-flex items-center gap-2 bg-indigo-950/40 text-indigo-400 hover:bg-indigo-900/60 border border-indigo-900/50 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors"
+                                      >
+                                        <Play size={14} /> Initialize: {t.label} ({formatTime(t.seconds)})
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    
+                    {canAdvance && (
+                      <div className="p-4 bg-stone-950/50 border-t border-stone-800">
+                        <button 
+                          onClick={() => {
+                            handleManualPhaseTransition(sIdx + 1);
+                            setA11yAnnouncement(`Advancing to phase ${sIdx + 2}`);
+                          }}
+                          className="w-full flex items-center justify-center gap-2 py-3 bg-stone-800 hover:bg-stone-700 text-white rounded-lg transition-colors font-bold text-sm"
+                        >
+                          Advance to Step {sIdx + 2}: {RECIPE_DATA.instructions[sIdx + 1].sectionName} <ArrowRight size={16}/>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-end pt-8 pb-4">
+                <button 
+                  onClick={() => setResetModalOpen(true)}
+                  className="text-xs text-stone-500 hover:text-red-400 transition-colors flex items-center gap-1.5"
+                  aria-label="Purge methodology execution state"
+                >
+                  <XCircle size={14} /> Reset Recipe Progress
+                </button>
+            </div>
+          </div>
+
+          {state.timers.length > 0 && (
+            <div ref={dockRef} className="fixed bottom-0 left-0 right-0 z-50 bg-stone-950 border-t border-stone-800 shadow-[0_-10px_30px_-15px_rgba(0,0,0,0.5)]">
+                <div className="flex gap-2 p-2 overflow-x-auto items-center max-w-4xl mx-auto custom-scrollbar" style={{ scrollSnapType: 'x mandatory' }}>
+                  {state.timers.map(timer => (
+                    <TimerBlock key={timer.id} timer={timer} dispatch={dispatch} setA11yAnnouncement={setA11yAnnouncement} />
+                  ))}
+                </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
